@@ -1483,34 +1483,191 @@
         <svg className="w-6 h-6 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="4" /><path d="M12 8v8M8 12h8" /></svg>
       );
 
-      const InstallStep = ({ n, children }) => (
-        <div className="flex items-start gap-3 rounded-2xl bg-[#1A1712] border border-[#2D271E] p-3">
-          <span className="shrink-0 w-8 h-8 rounded-full bg-[#C9A356] text-black font-bold flex items-center justify-center text-sm">{n}</span>
-          <div className="text-[13px] leading-snug text-gray-200 pt-1">{children}</div>
+      // Desenho simplificado da tela do celular, com o botão certo piscando
+      const Hot = ({ children, className = '' }) => (
+        <span className={`relative inline-flex items-center justify-center ${className}`}>
+          <span className="absolute -inset-1.5 rounded-xl border-2 border-[#C9A356] animate-ping opacity-70"></span>
+          <span className="absolute -inset-1.5 rounded-xl border-2 border-[#C9A356]"></span>
+          <span className="relative">{children}</span>
+        </span>
+      );
+
+      const PhoneMock = ({ children }) => (
+        <div className="mx-auto w-[210px] h-[300px] rounded-[30px] border-[6px] border-[#2A2620] bg-[#F2F2F7] overflow-hidden relative shadow-xl text-[#111]">
+          {children}
         </div>
       );
 
-      const AppInstallHelper = ({ enabled }) => {
+      const FakePage = () => (
+        <div className="absolute inset-x-0 top-6 bottom-12 px-3 space-y-2 opacity-60">
+          <div className="h-16 rounded-lg bg-[#1A1712]"></div>
+          <div className="h-2.5 rounded bg-gray-300 w-3/4"></div>
+          <div className="h-2.5 rounded bg-gray-300 w-1/2"></div>
+          <div className="h-8 rounded-lg bg-[#C9A356]/70 w-2/3"></div>
+        </div>
+      );
+
+      const IllusIOSShare = () => (
+        <PhoneMock>
+          <FakePage />
+          <div className="absolute inset-x-0 bottom-0 h-12 bg-white/95 border-t border-gray-300 flex items-center justify-around px-2 text-[#0A84FF]">
+            <span className="text-lg">‹</span><span className="text-lg opacity-40">›</span>
+            <Hot><ShareIconIOS /></Hot>
+            <span className="text-base">📖</span><span className="text-lg font-bold">⋯</span>
+          </div>
+        </PhoneMock>
+      );
+
+      const IllusIOSAdd = () => (
+        <PhoneMock>
+          <div className="absolute inset-0 bg-black/30"></div>
+          <div className="absolute inset-x-0 bottom-0 h-[78%] bg-[#F2F2F7] rounded-t-2xl p-2 space-y-1.5 text-[11px]">
+            <div className="flex items-center gap-2 bg-white rounded-lg p-1.5"><img src="apple-touch-icon.png" alt="" className="w-7 h-7 rounded-md" /><b>Valverd's</b></div>
+            <div className="bg-white rounded-lg divide-y divide-gray-200">
+              <div className="p-2 flex justify-between"><span>Copiar</span><span>⧉</span></div>
+              <div className="p-2 flex justify-between"><span>Adicionar aos Favoritos</span><span>☆</span></div>
+              <div className="p-2"><Hot className="w-full"><span className="flex justify-between w-[150px] font-bold"><span>Adicionar à Tela de Início</span><PlusSquareIcon /></span></Hot></div>
+              <div className="p-2 flex justify-between opacity-50"><span>Imprimir</span><span>⎙</span></div>
+            </div>
+          </div>
+        </PhoneMock>
+      );
+
+      const IllusIOSConfirm = () => (
+        <PhoneMock>
+          <div className="absolute inset-x-0 top-0 h-10 bg-white border-b border-gray-200 flex items-center justify-between px-3 text-[11px]">
+            <span className="text-[#0A84FF]">Cancelar</span><b>Adicionar à Tela</b>
+            <Hot><span className="text-[#0A84FF] font-bold">Adicionar</span></Hot>
+          </div>
+          <div className="absolute inset-x-3 top-14 bg-white rounded-lg p-2 flex items-center gap-2 text-[11px]">
+            <img src="apple-touch-icon.png" alt="" className="w-10 h-10 rounded-lg" /><div><b>Valverd's</b><p className="text-gray-500 text-[9px]">valverdsbarbershop.com.br</p></div>
+          </div>
+        </PhoneMock>
+      );
+
+      const IllusAndroidMenu = ({ samsung }) => (
+        <PhoneMock>
+          {!samsung && (
+            <div className="absolute inset-x-0 top-0 h-9 bg-white border-b border-gray-200 flex items-center gap-1 px-2 text-[10px]">
+              <span className="flex-1 bg-gray-100 rounded-full px-2 py-1 truncate">valverdsbarbershop.com.br</span>
+              <Hot><span className="text-lg font-bold px-1">⋮</span></Hot>
+            </div>
+          )}
+          <FakePage />
+          {samsung && (
+            <div className="absolute inset-x-0 bottom-0 h-11 bg-white border-t border-gray-200 flex items-center justify-around text-lg">
+              <span>‹</span><span>›</span><span>⌂</span><span>❐</span><Hot><span className="font-bold">≡</span></Hot>
+            </div>
+          )}
+        </PhoneMock>
+      );
+
+      const IllusAndroidInstall = ({ samsung }) => (
+        <PhoneMock>
+          <FakePage />
+          <div className={`absolute ${samsung ? 'inset-x-2 bottom-12' : 'right-2 top-2 w-[150px]'} bg-white rounded-lg shadow-xl border border-gray-200 text-[11px] divide-y divide-gray-100`}>
+            <div className="p-2 opacity-50">Nova guia</div>
+            <div className="p-2 opacity-50">Favoritos</div>
+            <div className="p-2"><Hot><b>{samsung ? 'Adicionar página a → Tela inicial' : 'Instalar app'}</b></Hot></div>
+            <div className="p-2 opacity-50">Configurações</div>
+          </div>
+        </PhoneMock>
+      );
+
+      const IllusAndroidConfirm = () => (
+        <PhoneMock>
+          <div className="absolute inset-0 bg-black/40"></div>
+          <div className="absolute inset-x-3 top-20 bg-white rounded-xl p-3 text-[11px] space-y-2">
+            <b className="text-[12px]">Instalar app?</b>
+            <div className="flex items-center gap-2"><img src="apple-touch-icon.png" alt="" className="w-9 h-9 rounded-lg" /><span>Valverd's</span></div>
+            <div className="flex justify-end gap-3"><span className="text-gray-500">Cancelar</span><Hot><b className="text-[#1A73E8]">Instalar</b></Hot></div>
+          </div>
+        </PhoneMock>
+      );
+
+      const IllusInApp = () => (
+        <PhoneMock>
+          <div className="absolute inset-x-0 top-0 h-9 bg-white border-b border-gray-200 flex items-center justify-between px-2 text-[10px]">
+            <span>✕</span><span className="truncate">valverdsbarbershop.com.br</span><Hot><span className="text-lg font-bold px-1">⋯</span></Hot>
+          </div>
+          <FakePage />
+        </PhoneMock>
+      );
+
+      const IllusInAppOpen = ({ ios }) => (
+        <PhoneMock>
+          <FakePage />
+          <div className="absolute inset-x-0 bottom-0 bg-white rounded-t-2xl p-2 text-[11px] divide-y divide-gray-100">
+            <div className="p-2 opacity-50">Copiar link</div>
+            <div className="p-2"><Hot><b>{ios ? 'Abrir no navegador / Safari' : 'Abrir no Chrome'}</b></Hot></div>
+            <div className="p-2 opacity-50">Compartilhar</div>
+          </div>
+        </PhoneMock>
+      );
+
+      const buildInstallSteps = (env) => {
+        if (env.inApp) return [
+          { title: 'Toque nos três pontinhos', text: <>No <b>canto de cima</b> da tela, toque em <b>⋯</b>.</>, illus: <IllusInApp /> },
+          { title: 'Abra no navegador', text: <>Toque em <b>“{env.isIOS ? 'Abrir no navegador' : 'Abrir no Chrome'}”</b>. O site vai abrir de novo, agora no navegador.</>, illus: <IllusInAppOpen ios={env.isIOS} /> },
+          { title: 'Toque em “Baixar app” de novo', text: <>No site que abriu, toque no botão <b>📲 Baixar app</b> e siga os passos.</>, illus: null }
+        ];
+        if (env.isIOS) return [
+          { title: 'Toque em Compartilhar', text: <>Embaixo da tela, toque no quadradinho com a setinha <ShareIconIOS />. {env.iosOtherBrowser ? 'No Chrome ele fica em cima, ao lado do endereço.' : 'Se não aparecer, toque nos ⋯ embaixo, à direita.'}</>, illus: <IllusIOSShare /> },
+          { title: 'Adicionar à Tela de Início', text: <>Role a lista para cima e toque em <b>“Adicionar à Tela de Início”</b>.</>, illus: <IllusIOSAdd /> },
+          { title: 'Confirme em “Adicionar”', text: <>No canto de cima, toque em <b>“Adicionar”</b>. Pronto! O ícone <b>Valverd's</b> aparece na sua tela inicial.</>, illus: <IllusIOSConfirm /> }
+        ];
+        if (env.isAndroid) return [
+          { title: env.samsung ? 'Toque no menu ≡' : 'Toque nos três pontinhos', text: env.samsung ? <>Embaixo, à direita, toque em <b>≡</b>.</> : <>Em cima, à direita, toque em <b>⋮</b>.</>, illus: <IllusAndroidMenu samsung={env.samsung} /> },
+          { title: env.samsung ? 'Adicionar à tela inicial' : 'Instalar app', text: env.samsung ? <>Toque em <b>“Adicionar página a”</b> e depois em <b>“Tela inicial”</b>.</> : <>Toque em <b>“Instalar app”</b> (ou <b>“Adicionar à tela inicial”</b>).</>, illus: <IllusAndroidInstall samsung={env.samsung} /> },
+          { title: 'Confirme em “Instalar”', text: <>Toque em <b>“Instalar”</b>. O ícone <b>Valverd's</b> aparece na tela inicial.</>, illus: <IllusAndroidConfirm /> }
+        ];
+        return [];
+      };
+
+      const AppInstallHelper = ({ enabled, loggedIn }) => {
         const env = useMemo(detectInstallEnv, []);
+        const steps = useMemo(() => buildInstallSteps(env), [env]);
         const [sheetOpen, setSheetOpen] = useState(false);
+        const [step, setStep] = useState(-1); // -1 = tela inicial (1 toque / escolha)
         const [bannerVisible, setBannerVisible] = useState(false);
+        const [askOnLogin, setAskOnLogin] = useState(false);
         const [canPrompt, setCanPrompt] = useState(() => Boolean(window.__valverdsInstallPrompt));
         const [installed, setInstalled] = useState(false);
         const [copied, setCopied] = useState(false);
 
+        const openSheet = useCallback(() => {
+          setBannerVisible(false); setAskOnLogin(false);
+          // Sem o atalho de 1 toque, já começa no passo 1 do tutorial
+          setStep(window.__valverdsInstallPrompt ? -1 : 0);
+          setSheetOpen(true);
+        }, []);
+
         useEffect(() => {
           const ready = () => setCanPrompt(true);
-          const done = () => { setInstalled(true); setCanPrompt(false); setBannerVisible(false); setSheetOpen(true); };
-          const open = () => { setBannerVisible(false); setSheetOpen(true); };
+          const done = () => { setInstalled(true); setCanPrompt(false); setBannerVisible(false); setAskOnLogin(false); setSheetOpen(true); };
           window.addEventListener('valverds-install-ready', ready);
           window.addEventListener('valverds-app-installed', done);
-          window.addEventListener('valverds-open-install', open);
+          window.addEventListener('valverds-open-install', openSheet);
           return () => {
             window.removeEventListener('valverds-install-ready', ready);
             window.removeEventListener('valverds-app-installed', done);
-            window.removeEventListener('valverds-open-install', open);
+            window.removeEventListener('valverds-open-install', openSheet);
           };
-        }, []);
+        }, [openSheet]);
+
+        // Primeira vez que entra na conta (equipe ou cliente) neste celular: pergunta se quer baixar
+        useEffect(() => {
+          if (!loggedIn || env.standalone || !env.mobile) return undefined;
+          let asked = false;
+          try { asked = localStorage.getItem('valverds_install_asked_login') === '1'; } catch(e) {}
+          if (asked) return undefined;
+          const t = setTimeout(() => {
+            setBannerVisible(false);
+            setAskOnLogin(true);
+            try { localStorage.setItem('valverds_install_asked_login', '1'); } catch(e) {}
+          }, 1500);
+          return () => clearTimeout(t);
+        }, [loggedIn, env]);
 
         // Faixa automática no celular (some por 3 dias se a pessoa fechar)
         useEffect(() => {
@@ -1529,19 +1686,17 @@
           try { localStorage.setItem('valverds_install_dismissed', String(Date.now())); } catch(e) {}
         };
 
-        const installNow = async () => {
+        const oneTapInstall = async () => {
           const promptEvent = window.__valverdsInstallPrompt;
-          if (promptEvent) {
-            try {
-              promptEvent.prompt();
-              const choice = await promptEvent.userChoice;
-              window.__valverdsInstallPrompt = null;
-              setCanPrompt(false);
-              if (choice && choice.outcome === 'accepted') { setInstalled(true); setBannerVisible(false); setSheetOpen(true); return; }
-            } catch(e) {}
-          }
-          setBannerVisible(false);
-          setSheetOpen(true);
+          if (!promptEvent) { setStep(0); return; }
+          try {
+            promptEvent.prompt();
+            const choice = await promptEvent.userChoice;
+            window.__valverdsInstallPrompt = null;
+            setCanPrompt(false);
+            if (choice && choice.outcome === 'accepted') { setInstalled(true); return; }
+          } catch(e) {}
+          setStep(0);
         };
 
         const copyLink = async () => {
@@ -1557,92 +1712,80 @@
               <p className="text-gray-300 text-sm">Procure o ícone <b className="text-[#C9A356]">Valverd's</b> na tela inicial do seu celular. É só tocar nele para agendar.</p>
             </div>
           );
-          if (env.inApp) return (
-            <div className="space-y-3">
-              <p className="text-gray-300 text-sm">Você abriu o site <b>dentro do Instagram/Facebook</b>. Daqui não dá para instalar — é rapidinho abrir no navegador:</p>
-              <InstallStep n="1">Toque nos <b className="text-white text-base">⋯</b> (três pontinhos) no <b>canto de cima</b> da tela.</InstallStep>
-              <InstallStep n="2">Escolha <b className="text-white">“Abrir no navegador”</b> {env.isIOS ? <>ou <b className="text-white">“Abrir no Safari”</b></> : <>ou <b className="text-white">“Abrir no Chrome”</b></>}.</InstallStep>
-              <InstallStep n="3">No site que abrir, toque em <b className="text-[#C9A356]">📲 Baixar app</b> de novo.</InstallStep>
-              <button onClick={copyLink} className="w-full py-3 rounded-2xl border border-[#C9A356]/60 text-[#C9A356] text-sm font-bold">{copied ? '✅ Link copiado! Cole no navegador' : 'Ou copie o link do site'}</button>
-            </div>
-          );
-          if (env.isIOS) return (
-            <div className="space-y-3">
-              {env.iosOtherBrowser && (
-                <p className="text-[12px] text-[#E7C77B] bg-[#2A1F0E] border border-[#C9A356]/40 rounded-xl p-2.5">Dica: no iPhone funciona melhor pelo <b>Safari</b> (a bússola azul). Se não achar a opção abaixo, abra o site no Safari.</p>
-              )}
-              <InstallStep n="1">Toque no botão <b className="text-white">Compartilhar</b> <ShareIconIOS /> — fica <b>embaixo</b> da tela{env.iosOtherBrowser ? ' (ou em cima, ao lado do endereço)' : ''}. Se não aparecer, toque nos <b className="text-white">⋯</b> embaixo, à direita.</InstallStep>
-              <InstallStep n="2">Role a lista para cima e toque em <b className="text-white">“Adicionar à Tela de Início”</b> <PlusSquareIcon />.</InstallStep>
-              <InstallStep n="3">Toque em <b className="text-white">“Adicionar”</b>, no canto de cima. Pronto: o ícone <b className="text-[#C9A356]">Valverd's</b> aparece na sua tela inicial.</InstallStep>
-            </div>
-          );
-          if (env.isAndroid) return (
-            <div className="space-y-3">
-              {canPrompt && (
-                <button onClick={installNow} className="w-full py-4 rounded-2xl bg-[#C9A356] text-black text-base font-bold shadow-lg">📲 Instalar agora</button>
-              )}
-              <p className="text-gray-400 text-[12px]">{canPrompt ? 'Se o botão não funcionar, faça assim:' : 'É só seguir:'}</p>
-              {env.samsung ? (
-                <>
-                  <InstallStep n="1">Toque no <b className="text-white text-base">≡</b> (três risquinhos) <b>embaixo, à direita</b>.</InstallStep>
-                  <InstallStep n="2">Toque em <b className="text-white">“Adicionar página a”</b> → <b className="text-white">“Tela inicial”</b>.</InstallStep>
-                </>
-              ) : (
-                <>
-                  <InstallStep n="1">Toque nos <b className="text-white text-base">⋮</b> (três pontinhos) <b>em cima, à direita</b>.</InstallStep>
-                  <InstallStep n="2">Toque em <b className="text-white">“Instalar app”</b> ou <b className="text-white">“Adicionar à tela inicial”</b>.</InstallStep>
-                </>
-              )}
-              <InstallStep n="3">Confirme em <b className="text-white">“Instalar”</b>. O ícone <b className="text-[#C9A356]">Valverd's</b> aparece na tela inicial.</InstallStep>
-            </div>
-          );
-          return (
+          if (!env.mobile) return (
             <div className="space-y-3 text-center">
-              {canPrompt && <button onClick={installNow} className="w-full py-3.5 rounded-2xl bg-[#C9A356] text-black text-sm font-bold">💻 Instalar neste computador</button>}
+              {canPrompt && <button onClick={oneTapInstall} className="w-full py-3.5 rounded-2xl bg-[#C9A356] text-black text-sm font-bold">💻 Instalar neste computador</button>}
               <p className="text-gray-300 text-sm">Para ter o app no <b>celular</b>, abra no navegador do celular:</p>
               <p className="text-[#C9A356] font-bold text-lg">valverdsbarbershop.com.br</p>
               <p className="text-gray-500 text-[12px]">e toque em <b>📲 Baixar app</b>.</p>
+            </div>
+          );
+          if (step === -1) return (
+            <div className="space-y-3 text-center">
+              <p className="text-gray-300 text-sm">É só um toque:</p>
+              <button onClick={oneTapInstall} className="w-full py-4 rounded-2xl bg-[#C9A356] text-black text-base font-bold shadow-lg">📲 Instalar agora</button>
+              <button onClick={() => setStep(0)} className="text-[12px] text-gray-400 underline">Não funcionou? Ver passo a passo</button>
+            </div>
+          );
+          const s = steps[Math.min(step, steps.length - 1)];
+          const last = step >= steps.length - 1;
+          return (
+            <div className="space-y-3">
+              <div className="flex items-center justify-center gap-1.5">
+                {steps.map((_, i) => <span key={i} className={`h-1.5 rounded-full transition-all ${i === step ? 'w-6 bg-[#C9A356]' : 'w-1.5 bg-[#3A3226]'}`}></span>)}
+              </div>
+              <p className="text-center text-[#C9A356] text-[11px] font-bold uppercase tracking-wider">Passo {step + 1} de {steps.length}</p>
+              <p className="text-center text-white font-serif text-lg font-bold leading-tight">{s.title}</p>
+              {s.illus}
+              <p className="text-center text-gray-300 text-sm leading-snug">{s.text}</p>
+              {env.inApp && step === 0 && (
+                <button onClick={copyLink} className="w-full py-2.5 rounded-2xl border border-[#C9A356]/60 text-[#C9A356] text-xs font-bold">{copied ? '✅ Link copiado! Cole no navegador' : 'Ou copie o link do site'}</button>
+              )}
+              <div className="flex gap-2 pt-1">
+                {step > 0 && <button onClick={() => setStep(step - 1)} className="px-4 py-3 rounded-2xl bg-[#1F1C16] text-gray-300 text-sm">Voltar</button>}
+                <button onClick={() => (last ? setSheetOpen(false) : setStep(step + 1))} className="flex-1 py-3 rounded-2xl bg-[#C9A356] text-black text-sm font-bold">{last ? 'Entendi, vou fazer' : 'Próximo'}</button>
+              </div>
             </div>
           );
         };
 
         return (
           <>
-            {bannerVisible && !sheetOpen && (
+            {askOnLogin && !sheetOpen && (
+              <div className="fixed inset-0 z-[195] bg-black/80 backdrop-blur-sm flex items-center justify-center p-5" onClick={() => setAskOnLogin(false)}>
+                <div className="w-full max-w-sm bg-[#0F0E0B] border border-[#C9A356]/50 rounded-3xl p-5 text-center space-y-3 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+                  <img src="apple-touch-icon.png" alt="" className="w-20 h-20 rounded-3xl mx-auto border border-[#2D271E]" />
+                  <p className="text-white font-serif text-xl font-bold">Quer baixar o app?</p>
+                  <p className="text-gray-300 text-sm">Fica um ícone da <b className="text-[#C9A356]">Valverd's</b> na tela inicial do seu celular. Abre na hora, sem precisar procurar o site. É grátis e não ocupa espaço.</p>
+                  <button onClick={openSheet} className="w-full py-3.5 rounded-2xl bg-[#C9A356] text-black text-base font-bold">Sim, quero baixar</button>
+                  <button onClick={() => setAskOnLogin(false)} className="w-full py-2.5 rounded-2xl text-gray-400 text-sm">Agora não</button>
+                </div>
+              </div>
+            )}
+            {bannerVisible && !sheetOpen && !askOnLogin && (
               <div className="fixed left-3 right-3 bottom-3 z-[180] rounded-2xl border border-[#C9A356]/60 bg-[#0F0E0B]/95 backdrop-blur shadow-2xl p-3 flex items-center gap-3" style={{ paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom))' }}>
                 <img src="apple-touch-icon.png" alt="" className="w-12 h-12 rounded-xl shrink-0 border border-[#2D271E]" />
                 <div className="flex-1 min-w-0">
                   <p className="text-white text-sm font-bold font-serif leading-tight">Baixe o app Valverd's</p>
                   <p className="text-gray-400 text-[11px] leading-tight mt-0.5">Agende em 1 toque, direto da tela inicial. Grátis.</p>
                 </div>
-                <button onClick={installNow} className="px-4 py-2.5 rounded-xl bg-[#C9A356] text-black text-sm font-bold shrink-0">Baixar</button>
+                <button onClick={openSheet} className="px-4 py-2.5 rounded-xl bg-[#C9A356] text-black text-sm font-bold shrink-0">Baixar</button>
                 <button onClick={dismissBanner} aria-label="Fechar" className="text-gray-500 text-xl leading-none px-1 shrink-0">×</button>
               </div>
             )}
             {sheetOpen && (
               <div className="fixed inset-0 z-[190] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center" onClick={() => setSheetOpen(false)}>
-                <div className="w-full sm:max-w-md bg-[#0F0E0B] border-t sm:border border-[#2D271E] rounded-t-3xl sm:rounded-3xl p-5 space-y-4 max-h-[88vh] overflow-y-auto" style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))' }} onClick={(e) => e.stopPropagation()}>
+                <div className="w-full sm:max-w-md bg-[#0F0E0B] border-t sm:border border-[#2D271E] rounded-t-3xl sm:rounded-3xl p-5 space-y-4 max-h-[92vh] overflow-y-auto" style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))' }} onClick={(e) => e.stopPropagation()}>
                   <div className="flex items-center gap-3">
-                    <img src="apple-touch-icon.png" alt="" className="w-14 h-14 rounded-2xl border border-[#2D271E]" />
+                    <img src="apple-touch-icon.png" alt="" className="w-12 h-12 rounded-2xl border border-[#2D271E]" />
                     <div className="flex-1">
-                      <p className="text-white font-serif text-lg font-bold leading-tight">App Valverd's</p>
-                      <p className="text-gray-400 text-[12px]">Grátis • não ocupa espaço • sem loja</p>
+                      <p className="text-white font-serif text-base font-bold leading-tight">Instalar o app Valverd's</p>
+                      <p className="text-gray-400 text-[11px]">Grátis • não ocupa espaço • sem loja</p>
                     </div>
                     <button onClick={() => setSheetOpen(false)} aria-label="Fechar" className="text-gray-400 text-2xl leading-none px-2">×</button>
                   </div>
                   {sheetBody()}
-                  <button onClick={() => setSheetOpen(false)} className="w-full py-2.5 rounded-2xl bg-[#1F1C16] text-gray-300 text-sm">{installed ? 'Fechar' : 'Agora não'}</button>
                 </div>
-                {/* Seta animada apontando onde tocar */}
-                {!installed && env.isIOS && !env.inApp && !env.iosOtherBrowser && (
-                  <div className="pointer-events-none fixed bottom-1 left-1/2 -translate-x-1/2 z-[191] text-[#C9A356] text-4xl animate-bounce">⬇</div>
-                )}
-                {!installed && (env.inApp || (env.isAndroid && !env.samsung)) && (
-                  <div className="pointer-events-none fixed top-1 right-3 z-[191] text-[#C9A356] text-4xl animate-bounce">⬆</div>
-                )}
-                {!installed && env.isAndroid && env.samsung && (
-                  <div className="pointer-events-none fixed bottom-1 right-3 z-[191] text-[#C9A356] text-4xl animate-bounce">⬇</div>
-                )}
               </div>
             )}
           </>
@@ -15337,7 +15480,7 @@
             {/* ========================================================================= */}
             {/* MODAL: VOUCHER EXCLUSIVO & CONFIRMAÇÃO ANTI NO-SHOW                       */}
             {/* ========================================================================= */}
-            <AppInstallHelper enabled={currentView !== 'reception' && !confirmedBookingModal && !isLoginModalOpen} />
+            <AppInstallHelper enabled={currentView !== 'reception' && !confirmedBookingModal && !isLoginModalOpen} loggedIn={!isLoginModalOpen && (Boolean(getStaffToken() && isAuthenticated) || Boolean(clientProfile && clientProfile.cpf))} />
 
             {confirmedBookingModal && (
               <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">

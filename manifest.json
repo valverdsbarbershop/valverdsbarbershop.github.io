@@ -25,6 +25,12 @@
       "purpose": "maskable",
       "type": "image/png",
       "src": "./app_icon_maskable_512.png"
+    },
+    {
+      "src": "./app_icon_monochrome_512.png",
+      "sizes": "512x512",
+      "purpose": "monochrome",
+      "type": "image/png"
     }
   ],
   "categories": [

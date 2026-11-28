@@ -1,6 +1,6 @@
 // v22: descarta o cache da v21, que guardou páginas no lugar de fotos durante o
 // loop de redirecionamento do domínio (30/10/2026).
-const CACHE_NAME = 'valverds-cache-v24';
+const CACHE_NAME = 'valverds-cache-v25';
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();
