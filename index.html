@@ -1093,7 +1093,10 @@
       // Chama uma função pública do schema api; a SQL deve devolver a coluna "r".
       async function neonRpc(sql, params = []) {
         const rows = await neonRaw(sql, params);
-        return rows && rows[0] ? rows[0].r : null;
+        const r = rows && rows[0] ? rows[0].r : null;
+        // Agendamento ou cancelamento feito pelo cliente no site: avisa o barbeiro
+        if (r && typeof r === 'object' && !r.error && /api\.(public_book|client_cancel)\(/.test(sql)) kickPush();
+        return r;
       }
 
       // Operações da equipe: passam pela api.staff_exec, que só executa com sessão válida.
@@ -1109,8 +1112,321 @@
           notifyDbWriteFailure(sql);
           return null;
         }
+        // Gravou agendamento (novo, cancelado...): dispara o envio dos avisos
+        if (/^\s*(INSERT\s+INTO|UPDATE)\s+appointments\b/i.test(sql || '')) kickPush();
         return Array.isArray(result) ? result : [];
       }
+
+      // =========================================================================
+      // NOTIFICAÇÕES PUSH DA EQUIPE
+      // O banco cria o aviso (gatilho em appointments) e o serviço de envio
+      // (Neon Function "push") entrega no celular, mesmo com o site fechado.
+      // =========================================================================
+      const PUSH_CONFIG = {
+        sendUrl: 'https://br-sweet-glade-bcmjur20-push.compute.c-16.us-east-1.aws.neon.tech/',
+        vapidPublicKey: 'BBlzL1S4Y0mWmv-9veJ7BSyhnZ8m4n2BoRqCFzCPQmm888tNchoE53d_4W6CuTg3xkYAT52eiT6oihgDx0h6BVY'
+      };
+
+      // Pede ao serviço para entregar os avisos pendentes (logo depois de gravar um agendamento)
+      const kickPush = () => {
+        [300, 4000].forEach(delay => setTimeout(() => {
+          try { fetch(PUSH_CONFIG.sendUrl, { method: 'POST', keepalive: true, mode: 'cors' }).catch(() => {}); } catch(e) {}
+        }, delay));
+      };
+
+      const pushSupport = () => {
+        const ua = navigator.userAgent || '';
+        const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        const standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+        const supported = 'serviceWorker' in navigator && 'PushManager' in window && typeof Notification !== 'undefined';
+        if (!supported) return { ok: false, reason: isIOS && !standalone ? 'ios_install' : 'unsupported', isIOS };
+        return { ok: true, isIOS, standalone };
+      };
+
+      const urlB64ToUint8Array = (base64) => {
+        const padding = '='.repeat((4 - base64.length % 4) % 4);
+        const raw = atob((base64 + padding).replace(/-/g, '+').replace(/_/g, '/'));
+        return Uint8Array.from([...raw].map(ch => ch.charCodeAt(0)));
+      };
+
+      const deviceLabel = () => {
+        const ua = navigator.userAgent || '';
+        if (/iPhone/.test(ua)) return 'iPhone';
+        if (/iPad/.test(ua)) return 'iPad';
+        if (/Android/.test(ua)) return 'Android';
+        if (/Windows/.test(ua)) return 'Windows';
+        if (/Mac/.test(ua)) return 'Mac';
+        return 'Navegador';
+      };
+
+      // Inscreve este aparelho para receber avisos da conta logada
+      async function subscribeThisDevice(token, askPermission) {
+        const support = pushSupport();
+        if (!support.ok || !token) return { ok: false, reason: support.reason || 'sessao' };
+        let permission = Notification.permission;
+        if (permission === 'default' && askPermission) permission = await Notification.requestPermission();
+        if (permission !== 'granted') return { ok: false, reason: permission === 'denied' ? 'denied' : 'default' };
+        const registration = await navigator.serviceWorker.ready;
+        let sub = await registration.pushManager.getSubscription();
+        if (sub) {
+          // Inscrição antiga feita com outra chave: refaz
+          const key = sub.options && sub.options.applicationServerKey;
+          if (key) {
+            const mine = urlB64ToUint8Array(PUSH_CONFIG.vapidPublicKey);
+            const theirs = new Uint8Array(key);
+            if (theirs.length !== mine.length || theirs.some((b, i) => b !== mine[i])) { await sub.unsubscribe(); sub = null; }
+          }
+        }
+        if (!sub) {
+          sub = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(PUSH_CONFIG.vapidPublicKey) });
+        }
+        const result = await neonRpc('SELECT api.push_subscribe($1, $2::jsonb, $3) AS r', [token, JSON.stringify(sub.toJSON()), deviceLabel()]);
+        if (!result || !result.ok) return { ok: false, reason: (result && result.error) || 'rede' };
+        return { ok: true };
+      }
+
+      // Tira este aparelho da lista (ao sair do sistema ou desativar)
+      async function unsubscribeThisDevice() {
+        try {
+          if (!('serviceWorker' in navigator)) return;
+          const registration = await navigator.serviceWorker.getRegistration();
+          const sub = registration && await registration.pushManager.getSubscription();
+          if (!sub) return;
+          await neonRpc('SELECT api.push_unsubscribe($1) AS r', [sub.endpoint]);
+          await sub.unsubscribe();
+        } catch(e) {}
+      }
+
+      // Alerta sonoro + vibração quando o painel está aberto na tela
+      const playAlertSound = () => {
+        try {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (Ctx) {
+            const ctx = window.__valverdsAudioCtx || (window.__valverdsAudioCtx = new Ctx());
+            if (ctx.state === 'suspended') ctx.resume();
+            [[880, 0], [1175, 0.18], [1568, 0.36]].forEach(([freq, at]) => {
+              const osc = ctx.createOscillator();
+              const gain = ctx.createGain();
+              osc.type = 'sine';
+              osc.frequency.value = freq;
+              const t = ctx.currentTime + at;
+              gain.gain.setValueAtTime(0.0001, t);
+              gain.gain.exponentialRampToValueAtTime(0.5, t + 0.02);
+              gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
+              osc.connect(gain).connect(ctx.destination);
+              osc.start(t);
+              osc.stop(t + 0.35);
+            });
+          }
+        } catch(e) {}
+        try { if (navigator.vibrate) navigator.vibrate([400, 150, 400]); } catch(e) {}
+      };
+
+      const formatNoticeTime = (iso) => {
+        const d = new Date(iso);
+        if (isNaN(d)) return '';
+        const today = new Date();
+        const sameDay = d.toDateString() === today.toDateString();
+        const hm = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+        return sameDay ? `hoje ${hm}` : `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} ${hm}`;
+      };
+
+      // Sino de notificações do painel da equipe
+      const StaffNotificationBell = ({ token }) => {
+        const [open, setOpen] = useState(false);
+        const [items, setItems] = useState([]);
+        const [devices, setDevices] = useState(0);
+        const [status, setStatus] = useState('checking'); // checking | on | off | denied | ios_install | unsupported
+        const [busy, setBusy] = useState(false);
+        const [message, setMessage] = useState('');
+        const lastSeenKey = 'valverds_notice_last_seen';
+        const [lastSeen, setLastSeen] = useState(() => { try { return Number(localStorage.getItem(lastSeenKey) || 0); } catch(e) { return 0; } });
+        const newestRef = useRef(null);
+        const wrapRef = useRef(null);
+
+        const refreshStatus = useCallback(async () => {
+          const support = pushSupport();
+          if (!support.ok) { setStatus(support.reason); return; }
+          if (Notification.permission === 'denied') { setStatus('denied'); return; }
+          try {
+            const registration = await navigator.serviceWorker.getRegistration();
+            const sub = registration && await registration.pushManager.getSubscription();
+            setStatus(sub && Notification.permission === 'granted' ? 'on' : 'off');
+          } catch(e) { setStatus('off'); }
+        }, []);
+
+        const loadItems = useCallback(async () => {
+          if (!token) return;
+          const result = await neonRpc('SELECT api.staff_notifications($1, $2) AS r', [token, 30]);
+          if (!result || !result.ok) return;
+          const list = Array.isArray(result.items) ? result.items : [];
+          setItems(list);
+          setDevices(Number(result.devices || 0));
+          const newest = list.length ? Number(list[0].id) : 0;
+          // Toca o alerta quando chega aviso novo com o painel aberto
+          if (newestRef.current !== null && newest > newestRef.current) playAlertSound();
+          newestRef.current = newest;
+        }, [token]);
+
+        useEffect(() => {
+          refreshStatus();
+          loadItems();
+          const id = setInterval(() => { if (document.visibilityState === 'visible') loadItems(); }, 20000);
+          const onMessage = (event) => {
+            const type = event && event.data && event.data.type;
+            if (type === 'valverds-push') loadItems();
+            if (type === 'valverds-open-panel') setOpen(true);
+            if (type === 'valverds-push-resubscribe') subscribeThisDevice(token, false).then(refreshStatus);
+          };
+          if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', onMessage);
+          // Mantém a inscrição deste aparelho ligada à conta que está logada
+          if (pushSupport().ok && Notification.permission === 'granted') subscribeThisDevice(token, false).then(refreshStatus).catch(() => {});
+          return () => {
+            clearInterval(id);
+            if (navigator.serviceWorker) navigator.serviceWorker.removeEventListener('message', onMessage);
+          };
+        }, [token, loadItems, refreshStatus]);
+
+        useEffect(() => {
+          if (!open) return undefined;
+          const close = (e) => { if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false); };
+          document.addEventListener('mousedown', close);
+          document.addEventListener('touchstart', close);
+          return () => { document.removeEventListener('mousedown', close); document.removeEventListener('touchstart', close); };
+        }, [open]);
+
+        const unread = items.filter(n => Number(n.id) > lastSeen).length;
+
+        const toggleOpen = () => {
+          const next = !open;
+          setOpen(next);
+          setMessage('');
+          if (next && items.length) {
+            const newest = Number(items[0].id);
+            setLastSeen(newest);
+            try { localStorage.setItem(lastSeenKey, String(newest)); } catch(e) {}
+          }
+        };
+
+        const activate = async () => {
+          setBusy(true); setMessage('');
+          // Destrava o áudio no primeiro toque (exigência do celular)
+          try { const Ctx = window.AudioContext || window.webkitAudioContext; if (Ctx && !window.__valverdsAudioCtx) window.__valverdsAudioCtx = new Ctx(); } catch(e) {}
+          try {
+            const result = await subscribeThisDevice(token, true);
+            if (result.ok) {
+              setMessage('Avisos ativados neste aparelho. Enviando um teste…');
+              await neonRpc('SELECT api.push_test($1) AS r', [token]);
+              kickPush();
+            } else if (result.reason === 'denied') {
+              setMessage('As notificações foram bloqueadas. Libere nas configurações do navegador (cadeado ao lado do endereço → Notificações → Permitir).');
+            } else if (result.reason === 'default') {
+              setMessage('Toque em "Permitir" quando o celular perguntar.');
+            } else {
+              setMessage('Não foi possível ativar agora. Tente de novo em instantes.');
+            }
+          } catch(e) {
+            setMessage('Não foi possível ativar neste navegador.');
+          }
+          setBusy(false);
+          refreshStatus();
+          loadItems();
+        };
+
+        const sendTest = async () => {
+          setBusy(true);
+          const result = await neonRpc('SELECT api.push_test($1) AS r', [token]);
+          if (result && result.ok) { kickPush(); setMessage('Teste enviado. Deve chegar em alguns segundos — pode bloquear a tela para conferir.'); }
+          else if (result && result.error === 'aguarde') setMessage('Aguarde alguns segundos para mandar outro teste.');
+          else setMessage('Não foi possível enviar o teste.');
+          setBusy(false);
+        };
+
+        const deactivate = async () => {
+          setBusy(true);
+          await unsubscribeThisDevice();
+          setBusy(false);
+          setMessage('Avisos desativados neste aparelho.');
+          refreshStatus();
+          loadItems();
+        };
+
+        const statusBox = () => {
+          if (status === 'on') return (
+            <div className="rounded-xl border border-emerald-700/50 bg-emerald-950/30 p-3">
+              <p className="text-emerald-300 text-xs font-bold">🔔 Avisos ativos neste aparelho</p>
+              <p className="text-gray-400 text-[11px] mt-1">Novo agendamento ou cancelamento acende a tela, toca e vibra — mesmo com o site fechado.</p>
+              <div className="flex gap-2 mt-2">
+                <button disabled={busy} onClick={sendTest} className="flex-1 px-3 py-2 rounded-lg bg-[#C9A356] text-black text-xs font-bold disabled:opacity-50">Testar agora</button>
+                <button disabled={busy} onClick={deactivate} className="px-3 py-2 rounded-lg border border-[#3A3226] text-gray-300 text-xs disabled:opacity-50">Desativar</button>
+              </div>
+            </div>
+          );
+          if (status === 'ios_install') return (
+            <div className="rounded-xl border border-[#C9A356]/50 bg-[#1A1712] p-3 text-[11px] text-gray-300 space-y-1">
+              <p className="text-[#C9A356] text-xs font-bold">iPhone: instale o app primeiro</p>
+              <p>1. Abra este site no <b>Safari</b>.</p>
+              <p>2. Toque em <b>Compartilhar</b> (quadrado com seta) → <b>Adicionar à Tela de Início</b>.</p>
+              <p>3. Abra pelo ícone novo, entre na sua conta e toque no sino de novo.</p>
+              <p className="text-gray-500">Precisa do iOS 16.4 ou mais novo.</p>
+            </div>
+          );
+          if (status === 'unsupported') return (
+            <p className="text-[11px] text-gray-400 rounded-xl border border-[#2D271E] p-3">Este navegador não recebe notificações. No Android use o <b>Chrome</b>; no iPhone, o app instalado pela tela de início.</p>
+          );
+          if (status === 'denied') return (
+            <div className="rounded-xl border border-red-800/50 bg-red-950/30 p-3 text-[11px] text-gray-300">
+              <p className="text-red-300 text-xs font-bold">Notificações bloqueadas neste navegador</p>
+              <p className="mt-1">Toque no cadeado ao lado do endereço do site → <b>Notificações</b> → <b>Permitir</b>. Depois recarregue a página.</p>
+            </div>
+          );
+          return (
+            <div className="rounded-xl border border-[#C9A356]/50 bg-[#1A1712] p-3">
+              <p className="text-[#C9A356] text-xs font-bold">Receber avisos neste celular</p>
+              <p className="text-gray-400 text-[11px] mt-1">A tela acende, toca e vibra a cada novo agendamento ou cancelamento.</p>
+              <button disabled={busy || status === 'checking'} onClick={activate} className="w-full mt-2 px-3 py-2.5 rounded-lg bg-[#C9A356] text-black text-xs font-bold disabled:opacity-50">{busy ? 'Ativando…' : '🔔 Ativar avisos'}</button>
+            </div>
+          );
+        };
+
+        return (
+          <div className="relative" ref={wrapRef}>
+            <button
+              onClick={toggleOpen}
+              className={`relative px-3 py-1.5 rounded-full border text-xs font-serif font-bold transition-all flex items-center gap-1.5 ${status === 'on' ? 'bg-[#1F1B12] border-[#C9A356]/60 text-[#C9A356]' : 'bg-[#2A1F0E] border-[#C9A356] text-[#E7C77B] animate-pulse'}`}
+              title="Notificações de agendamento"
+            >
+              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" /></svg>
+              <span className="hidden sm:inline">Avisos</span>
+              {unread > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] leading-[18px] text-center font-sans">{unread > 9 ? '9+' : unread}</span>
+              )}
+            </button>
+            {open && (
+              <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-16 sm:top-full sm:mt-2 sm:w-[340px] z-[200] rounded-2xl border border-[#2D271E] bg-[#0F0E0B] shadow-2xl p-3 space-y-3 max-h-[75vh] overflow-y-auto">
+                <div className="flex items-center justify-between">
+                  <p className="text-white font-serif font-bold text-sm">Notificações</p>
+                  <span className="text-[10px] text-gray-500">{devices} aparelho{devices === 1 ? '' : 's'} com avisos</span>
+                </div>
+                {statusBox()}
+                {message && <p className="text-[11px] text-[#E7C77B]">{message}</p>}
+                <div className="space-y-1.5">
+                  {items.length === 0 && <p className="text-[11px] text-gray-500 text-center py-3">Nenhum aviso ainda.</p>}
+                  {items.map(n => (
+                    <div key={n.id} className={`rounded-lg border px-3 py-2 ${Number(n.id) > lastSeen ? 'border-[#C9A356]/60 bg-[#1A1712]' : 'border-[#221F18] bg-[#13120E]'}`}>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`text-xs font-bold ${n.kind === 'cancel' ? 'text-red-300' : 'text-[#C9A356]'}`}>{n.title}</span>
+                        <span className="text-[10px] text-gray-500 shrink-0">{formatNoticeTime(n.created_at)}</span>
+                      </div>
+                      <p className="text-[11px] text-gray-300 mt-0.5">{n.body}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      };
 
       const saveOperationalSetting = (key, value) => neonQuery(`
         INSERT INTO app_settings (setting_key, setting_value, updated_at)
@@ -3524,9 +3840,12 @@
           setReceptionTab(logged.role === 'superadmin' ? 'admin_master' : 'agenda');
         };
 
-        const handleLogout = () => {
+        const handleLogout = (evt) => {
           const oldToken = getStaffToken();
           if (oldToken) neonRpc('SELECT api.logout($1) AS r', [oldToken]);
+          // Quem tocou em "Sair": o aparelho deixa de receber avisos dessa conta.
+          // (Sessão que só expirou continua recebendo, para o barbeiro não perder avisos.)
+          if (evt && evt.type) unsubscribeThisDevice();
           setStaffToken('');
           try {
             sessionStorage.setItem('valverds_just_logged_out', 'true');
@@ -5796,6 +6115,7 @@
                             </span>
                             <Icons.ChevronRight className="w-3.5 h-3.5 text-[#C9A356]" />
                           </button>
+                          {getStaffToken() && <StaffNotificationBell token={getStaffToken()} />}
                           <button
                             onClick={handleLogout}
                             className="px-2.5 py-1.5 rounded-full bg-red-950/40 logout-pill hover:bg-red-900/60 border border-red-800/40 text-red-300 hover:text-white transition-all text-xs font-serif font-bold flex items-center gap-1 shadow-sm"
@@ -6834,6 +7154,8 @@
                           <span className="font-serif font-bold text-sm text-green-400">R$ {totalRevenueToday.toFixed(2).replace('.', ',')}</span>
                         </div>
                       )}
+
+                      {getStaffToken() && <StaffNotificationBell token={getStaffToken()} />}
 
                       <button
                         onClick={() => setIsShareModalOpen(true)}

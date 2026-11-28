@@ -1,6 +1,6 @@
 // v22: descarta o cache da v21, que guardou páginas no lugar de fotos durante o
 // loop de redirecionamento do domínio (30/10/2026).
-const CACHE_NAME = 'valverds-cache-v22';
+const CACHE_NAME = 'valverds-cache-v23';
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();
@@ -42,4 +42,52 @@ self.addEventListener('fetch', (e) => {
       })
       .catch(() => caches.match(req))
   );
+});
+
+// Notificações push da equipe (novo agendamento / cancelamento).
+// Chegam mesmo com o site fechado: acendem a tela, tocam o som e vibram o aparelho.
+self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; }
+  catch (err) { data = { body: event.data ? event.data.text() : '' }; }
+  const title = data.title || "Valverd's BarberShop";
+  const options = {
+    body: data.body || 'Você tem uma nova atualização na agenda.',
+    icon: 'logo_valverds_clean.png',
+    badge: 'logo_valverds_clean.png',
+    tag: data.tag || 'valverds-aviso',
+    renotify: true,
+    requireInteraction: true,
+    silent: false,
+    vibrate: [400, 150, 400, 150, 600],
+    timestamp: Date.now(),
+    data: { url: data.url || './?painel=1' }
+  };
+  event.waitUntil((async () => {
+    await self.registration.showNotification(title, options);
+    // Se o painel estiver aberto em alguma aba, ela toca o alerta sonoro também
+    const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    list.forEach((c) => c.postMessage({ type: 'valverds-push', title, body: options.body }));
+  })());
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = new URL((event.notification.data && event.notification.data.url) || './', self.registration.scope).href;
+  event.waitUntil((async () => {
+    const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of list) {
+      if (c.url.startsWith(self.registration.scope) && 'focus' in c) {
+        c.postMessage({ type: 'valverds-open-panel' });
+        return c.focus();
+      }
+    }
+    return self.clients.openWindow(target);
+  })());
+});
+
+// Se o navegador trocar a inscrição sozinho, avisa a página para registrar de novo
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    .then((list) => list.forEach((c) => c.postMessage({ type: 'valverds-push-resubscribe' }))));
 });
