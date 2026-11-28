@@ -5,13 +5,13 @@
       <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     
     <!-- PWA & Mobile Native App Configuration -->
-    <link rel="manifest" href="manifest.json" />
+    <link id="app-manifest" rel="manifest" href="manifest.json" />
     <meta name="theme-color" content="#0B0B0B" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Valverd's" />
-    <link rel="apple-touch-icon" href="logo_valverds_clean.png" />
-    <link rel="icon" type="image/png" href="logo_valverds_clean.png" />
+    <link id="app-touch-icon" rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link id="app-favicon" rel="icon" type="image/png" href="app_icon_192.png" />
     <title>Valverd's BarberShop — Beard, hair and mustache | Gestão & Experiência de Luxo</title>
     
     <!-- Tipografia de Luxo: Cinzel (Classic Roman), Playfair Display (Editorial) & Plus Jakarta Sans (Modern Executive UI) -->
@@ -74,6 +74,28 @@
             document.documentElement.classList.add('dark');
           }
         } catch(e) {}
+        // Ícone do app acompanha o modo: fundo preto no Dark, branco no Clean
+        window.__valverdsApplyAppIcons = function (isClean) {
+          try {
+            var set = function (id, href) { var el = document.getElementById(id); if (el && el.getAttribute('href') !== href) el.setAttribute('href', href); };
+            set('app-manifest', isClean ? 'manifest-light.json' : 'manifest.json');
+            set('app-touch-icon', isClean ? 'apple-touch-icon-light.png' : 'apple-touch-icon.png');
+            set('app-favicon', isClean ? 'app_icon_light_192.png' : 'app_icon_192.png');
+          } catch (e) {}
+        };
+        window.__valverdsApplyAppIcons(document.documentElement.classList.contains('clean-mode'));
+        // Guarda o convite de instalação do Android (chega antes do site terminar de carregar)
+        window.__valverdsInstallPrompt = null;
+        window.addEventListener('beforeinstallprompt', function (e) {
+          e.preventDefault();
+          window.__valverdsInstallPrompt = e;
+          try { window.dispatchEvent(new CustomEvent('valverds-install-ready')); } catch (err) {}
+        });
+        window.addEventListener('appinstalled', function () {
+          window.__valverdsInstallPrompt = null;
+          try { localStorage.setItem('valverds_app_installed', '1'); } catch (e) {}
+          try { window.dispatchEvent(new CustomEvent('valverds-app-installed')); } catch (err) {}
+        });
       })();
     </script>
 
@@ -237,8 +259,10 @@
         box-shadow: 0 1px 4px 0 rgba(40, 30, 20, 0.05), 0 1px 2px 0 rgba(40, 30, 20, 0.03) !important;
       }
       /* Medalha da Logo no Hero em Clean Mode: Obsidian nobre com borda dourada real (contraste perfeito) */
+      html:not(.clean-mode) .logo-for-clean { display: none !important; }
+      html.clean-mode .logo-for-dark { display: none !important; }
       html.clean-mode .hero-logo-badge {
-        background-color: #14120E !important;
+        background-color: #FFFFFF !important;
         border-color: #C9A356 !important;
         box-shadow: 0 20px 25px -5px rgba(20, 18, 14, 0.25), 0 8px 10px -6px rgba(20, 18, 14, 0.2) !important;
       }
@@ -381,16 +405,24 @@
       // =========================================================================
       // LOGO OFICIAL
       // =========================================================================
+      // Duas versões: a original (para fundo preto) e a clara (partes brancas em grafite, para o modo Clean)
       const OfficialLogo = ({ className = "w-20 h-20" }) => (
-        <img
-          src="logo_valverds_clean.png"
-          alt="Valverd's BarberShop Logo Oficial"
-          className={`${className} object-contain filter drop-shadow-md hover:scale-105 transition-transform duration-300`}
-          onError={(e) => {
-            e.target.onerror = null;
-            e.target.src = 'assets/Valverde.jpg';
-          }}
-        />
+        <>
+          <img
+            src="logo_valverds_clean.png"
+            alt="Valverd's BarberShop Logo Oficial"
+            className={`logo-for-dark ${className} object-contain filter drop-shadow-md hover:scale-105 transition-transform duration-300`}
+            onError={(e) => {
+              e.target.onerror = null;
+              e.target.src = 'assets/Valverde.jpg';
+            }}
+          />
+          <img
+            src="logo_valverds_light.png"
+            alt="Valverd's BarberShop Logo Oficial"
+            className={`logo-for-clean ${className} object-contain hover:scale-105 transition-transform duration-300`}
+          />
+        </>
       );
 
       // =========================================================================
@@ -1315,9 +1347,17 @@
           try {
             const result = await subscribeThisDevice(token, true);
             if (result.ok) {
-              setMessage('Avisos ativados neste aparelho. Enviando um teste…');
-              await neonRpc('SELECT api.push_test($1) AS r', [token]);
-              kickPush();
+              // Teste só uma vez por aparelho, na primeira ativação
+              let alreadyTested = false;
+              try { alreadyTested = localStorage.getItem('valverds_push_tested') === '1'; } catch(e) {}
+              if (!alreadyTested) {
+                setMessage('Avisos ativados! Enviamos uma notificação de teste para este aparelho.');
+                await neonRpc('SELECT api.push_test($1) AS r', [token]);
+                kickPush();
+                try { localStorage.setItem('valverds_push_tested', '1'); } catch(e) {}
+              } else {
+                setMessage('Avisos ativados neste aparelho.');
+              }
             } else if (result.reason === 'denied') {
               setMessage('As notificações foram bloqueadas. Libere nas configurações do navegador (cadeado ao lado do endereço → Notificações → Permitir).');
             } else if (result.reason === 'default') {
@@ -1331,15 +1371,6 @@
           setBusy(false);
           refreshStatus();
           loadItems();
-        };
-
-        const sendTest = async () => {
-          setBusy(true);
-          const result = await neonRpc('SELECT api.push_test($1) AS r', [token]);
-          if (result && result.ok) { kickPush(); setMessage('Teste enviado. Deve chegar em alguns segundos — pode bloquear a tela para conferir.'); }
-          else if (result && result.error === 'aguarde') setMessage('Aguarde alguns segundos para mandar outro teste.');
-          else setMessage('Não foi possível enviar o teste.');
-          setBusy(false);
         };
 
         const deactivate = async () => {
@@ -1356,9 +1387,8 @@
             <div className="rounded-xl border border-emerald-700/50 bg-emerald-950/30 p-3">
               <p className="text-emerald-300 text-xs font-bold">🔔 Avisos ativos neste aparelho</p>
               <p className="text-gray-400 text-[11px] mt-1">Novo agendamento ou cancelamento acende a tela, toca e vibra — mesmo com o site fechado.</p>
-              <div className="flex gap-2 mt-2">
-                <button disabled={busy} onClick={sendTest} className="flex-1 px-3 py-2 rounded-lg bg-[#C9A356] text-black text-xs font-bold disabled:opacity-50">Testar agora</button>
-                <button disabled={busy} onClick={deactivate} className="px-3 py-2 rounded-lg border border-[#3A3226] text-gray-300 text-xs disabled:opacity-50">Desativar</button>
+              <div className="flex justify-end mt-2">
+                <button disabled={busy} onClick={deactivate} className="px-3 py-1.5 rounded-lg border border-[#3A3226] text-gray-400 text-[11px] disabled:opacity-50">Desativar neste aparelho</button>
               </div>
             </div>
           );
@@ -1425,6 +1455,197 @@
               </div>
             )}
           </div>
+        );
+      };
+
+      // =========================================================================
+      // INSTALAR O APP (guiado, para quem nunca fez isso)
+      // Android: 1 toque. iPhone: passo a passo com seta apontando onde tocar.
+      // Aberto dentro do Instagram/Facebook: ensina a abrir no navegador certo.
+      // =========================================================================
+      const SITE_PUBLIC_URL = 'https://valverdsbarbershop.com.br';
+
+      const detectInstallEnv = () => {
+        const ua = navigator.userAgent || '';
+        const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        const isAndroid = /Android/i.test(ua);
+        const standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+        const inApp = /Instagram|FBAN|FBAV|FB_IAB|FBIOS|Line\/|TikTok|musical_ly|Bytedance|Snapchat|Twitter|Pinterest/i.test(ua);
+        const iosOtherBrowser = isIOS && /CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(ua);
+        const samsung = /SamsungBrowser/i.test(ua);
+        return { isIOS, isAndroid, standalone, inApp, iosOtherBrowser, samsung, mobile: isIOS || isAndroid };
+      };
+
+      const ShareIconIOS = () => (
+        <svg className="w-6 h-6 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="#0A84FF" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12" /><path d="M8 7l4-4 4 4" /><path d="M5 11v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8" /></svg>
+      );
+      const PlusSquareIcon = () => (
+        <svg className="w-6 h-6 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="4" /><path d="M12 8v8M8 12h8" /></svg>
+      );
+
+      const InstallStep = ({ n, children }) => (
+        <div className="flex items-start gap-3 rounded-2xl bg-[#1A1712] border border-[#2D271E] p-3">
+          <span className="shrink-0 w-8 h-8 rounded-full bg-[#C9A356] text-black font-bold flex items-center justify-center text-sm">{n}</span>
+          <div className="text-[13px] leading-snug text-gray-200 pt-1">{children}</div>
+        </div>
+      );
+
+      const AppInstallHelper = ({ enabled }) => {
+        const env = useMemo(detectInstallEnv, []);
+        const [sheetOpen, setSheetOpen] = useState(false);
+        const [bannerVisible, setBannerVisible] = useState(false);
+        const [canPrompt, setCanPrompt] = useState(() => Boolean(window.__valverdsInstallPrompt));
+        const [installed, setInstalled] = useState(false);
+        const [copied, setCopied] = useState(false);
+
+        useEffect(() => {
+          const ready = () => setCanPrompt(true);
+          const done = () => { setInstalled(true); setCanPrompt(false); setBannerVisible(false); setSheetOpen(true); };
+          const open = () => { setBannerVisible(false); setSheetOpen(true); };
+          window.addEventListener('valverds-install-ready', ready);
+          window.addEventListener('valverds-app-installed', done);
+          window.addEventListener('valverds-open-install', open);
+          return () => {
+            window.removeEventListener('valverds-install-ready', ready);
+            window.removeEventListener('valverds-app-installed', done);
+            window.removeEventListener('valverds-open-install', open);
+          };
+        }, []);
+
+        // Faixa automática no celular (some por 3 dias se a pessoa fechar)
+        useEffect(() => {
+          if (!enabled || env.standalone || !env.mobile) return undefined;
+          let dismissedAt = 0;
+          try { dismissedAt = Number(localStorage.getItem('valverds_install_dismissed') || 0); } catch(e) {}
+          if (Date.now() - dismissedAt < 3 * 24 * 3600 * 1000) return undefined;
+          const t = setTimeout(() => setBannerVisible(true), 6000);
+          return () => clearTimeout(t);
+        }, [enabled, env]);
+
+        if (env.standalone) return null;
+
+        const dismissBanner = () => {
+          setBannerVisible(false);
+          try { localStorage.setItem('valverds_install_dismissed', String(Date.now())); } catch(e) {}
+        };
+
+        const installNow = async () => {
+          const promptEvent = window.__valverdsInstallPrompt;
+          if (promptEvent) {
+            try {
+              promptEvent.prompt();
+              const choice = await promptEvent.userChoice;
+              window.__valverdsInstallPrompt = null;
+              setCanPrompt(false);
+              if (choice && choice.outcome === 'accepted') { setInstalled(true); setBannerVisible(false); setSheetOpen(true); return; }
+            } catch(e) {}
+          }
+          setBannerVisible(false);
+          setSheetOpen(true);
+        };
+
+        const copyLink = async () => {
+          try { await navigator.clipboard.writeText(SITE_PUBLIC_URL); setCopied(true); }
+          catch(e) { window.prompt('Copie o endereço abaixo:', SITE_PUBLIC_URL); }
+        };
+
+        const sheetBody = () => {
+          if (installed) return (
+            <div className="text-center space-y-3 py-2">
+              <div className="text-5xl">🎉</div>
+              <p className="text-white font-serif text-lg font-bold">Pronto! App instalado</p>
+              <p className="text-gray-300 text-sm">Procure o ícone <b className="text-[#C9A356]">Valverd's</b> na tela inicial do seu celular. É só tocar nele para agendar.</p>
+            </div>
+          );
+          if (env.inApp) return (
+            <div className="space-y-3">
+              <p className="text-gray-300 text-sm">Você abriu o site <b>dentro do Instagram/Facebook</b>. Daqui não dá para instalar — é rapidinho abrir no navegador:</p>
+              <InstallStep n="1">Toque nos <b className="text-white text-base">⋯</b> (três pontinhos) no <b>canto de cima</b> da tela.</InstallStep>
+              <InstallStep n="2">Escolha <b className="text-white">“Abrir no navegador”</b> {env.isIOS ? <>ou <b className="text-white">“Abrir no Safari”</b></> : <>ou <b className="text-white">“Abrir no Chrome”</b></>}.</InstallStep>
+              <InstallStep n="3">No site que abrir, toque em <b className="text-[#C9A356]">📲 Baixar app</b> de novo.</InstallStep>
+              <button onClick={copyLink} className="w-full py-3 rounded-2xl border border-[#C9A356]/60 text-[#C9A356] text-sm font-bold">{copied ? '✅ Link copiado! Cole no navegador' : 'Ou copie o link do site'}</button>
+            </div>
+          );
+          if (env.isIOS) return (
+            <div className="space-y-3">
+              {env.iosOtherBrowser && (
+                <p className="text-[12px] text-[#E7C77B] bg-[#2A1F0E] border border-[#C9A356]/40 rounded-xl p-2.5">Dica: no iPhone funciona melhor pelo <b>Safari</b> (a bússola azul). Se não achar a opção abaixo, abra o site no Safari.</p>
+              )}
+              <InstallStep n="1">Toque no botão <b className="text-white">Compartilhar</b> <ShareIconIOS /> — fica <b>embaixo</b> da tela{env.iosOtherBrowser ? ' (ou em cima, ao lado do endereço)' : ''}. Se não aparecer, toque nos <b className="text-white">⋯</b> embaixo, à direita.</InstallStep>
+              <InstallStep n="2">Role a lista para cima e toque em <b className="text-white">“Adicionar à Tela de Início”</b> <PlusSquareIcon />.</InstallStep>
+              <InstallStep n="3">Toque em <b className="text-white">“Adicionar”</b>, no canto de cima. Pronto: o ícone <b className="text-[#C9A356]">Valverd's</b> aparece na sua tela inicial.</InstallStep>
+            </div>
+          );
+          if (env.isAndroid) return (
+            <div className="space-y-3">
+              {canPrompt && (
+                <button onClick={installNow} className="w-full py-4 rounded-2xl bg-[#C9A356] text-black text-base font-bold shadow-lg">📲 Instalar agora</button>
+              )}
+              <p className="text-gray-400 text-[12px]">{canPrompt ? 'Se o botão não funcionar, faça assim:' : 'É só seguir:'}</p>
+              {env.samsung ? (
+                <>
+                  <InstallStep n="1">Toque no <b className="text-white text-base">≡</b> (três risquinhos) <b>embaixo, à direita</b>.</InstallStep>
+                  <InstallStep n="2">Toque em <b className="text-white">“Adicionar página a”</b> → <b className="text-white">“Tela inicial”</b>.</InstallStep>
+                </>
+              ) : (
+                <>
+                  <InstallStep n="1">Toque nos <b className="text-white text-base">⋮</b> (três pontinhos) <b>em cima, à direita</b>.</InstallStep>
+                  <InstallStep n="2">Toque em <b className="text-white">“Instalar app”</b> ou <b className="text-white">“Adicionar à tela inicial”</b>.</InstallStep>
+                </>
+              )}
+              <InstallStep n="3">Confirme em <b className="text-white">“Instalar”</b>. O ícone <b className="text-[#C9A356]">Valverd's</b> aparece na tela inicial.</InstallStep>
+            </div>
+          );
+          return (
+            <div className="space-y-3 text-center">
+              {canPrompt && <button onClick={installNow} className="w-full py-3.5 rounded-2xl bg-[#C9A356] text-black text-sm font-bold">💻 Instalar neste computador</button>}
+              <p className="text-gray-300 text-sm">Para ter o app no <b>celular</b>, abra no navegador do celular:</p>
+              <p className="text-[#C9A356] font-bold text-lg">valverdsbarbershop.com.br</p>
+              <p className="text-gray-500 text-[12px]">e toque em <b>📲 Baixar app</b>.</p>
+            </div>
+          );
+        };
+
+        return (
+          <>
+            {bannerVisible && !sheetOpen && (
+              <div className="fixed left-3 right-3 bottom-3 z-[180] rounded-2xl border border-[#C9A356]/60 bg-[#0F0E0B]/95 backdrop-blur shadow-2xl p-3 flex items-center gap-3" style={{ paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom))' }}>
+                <img src="apple-touch-icon.png" alt="" className="w-12 h-12 rounded-xl shrink-0 border border-[#2D271E]" />
+                <div className="flex-1 min-w-0">
+                  <p className="text-white text-sm font-bold font-serif leading-tight">Baixe o app Valverd's</p>
+                  <p className="text-gray-400 text-[11px] leading-tight mt-0.5">Agende em 1 toque, direto da tela inicial. Grátis.</p>
+                </div>
+                <button onClick={installNow} className="px-4 py-2.5 rounded-xl bg-[#C9A356] text-black text-sm font-bold shrink-0">Baixar</button>
+                <button onClick={dismissBanner} aria-label="Fechar" className="text-gray-500 text-xl leading-none px-1 shrink-0">×</button>
+              </div>
+            )}
+            {sheetOpen && (
+              <div className="fixed inset-0 z-[190] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center" onClick={() => setSheetOpen(false)}>
+                <div className="w-full sm:max-w-md bg-[#0F0E0B] border-t sm:border border-[#2D271E] rounded-t-3xl sm:rounded-3xl p-5 space-y-4 max-h-[88vh] overflow-y-auto" style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))' }} onClick={(e) => e.stopPropagation()}>
+                  <div className="flex items-center gap-3">
+                    <img src="apple-touch-icon.png" alt="" className="w-14 h-14 rounded-2xl border border-[#2D271E]" />
+                    <div className="flex-1">
+                      <p className="text-white font-serif text-lg font-bold leading-tight">App Valverd's</p>
+                      <p className="text-gray-400 text-[12px]">Grátis • não ocupa espaço • sem loja</p>
+                    </div>
+                    <button onClick={() => setSheetOpen(false)} aria-label="Fechar" className="text-gray-400 text-2xl leading-none px-2">×</button>
+                  </div>
+                  {sheetBody()}
+                  <button onClick={() => setSheetOpen(false)} className="w-full py-2.5 rounded-2xl bg-[#1F1C16] text-gray-300 text-sm">{installed ? 'Fechar' : 'Agora não'}</button>
+                </div>
+                {/* Seta animada apontando onde tocar */}
+                {!installed && env.isIOS && !env.inApp && !env.iosOtherBrowser && (
+                  <div className="pointer-events-none fixed bottom-1 left-1/2 -translate-x-1/2 z-[191] text-[#C9A356] text-4xl animate-bounce">⬇</div>
+                )}
+                {!installed && (env.inApp || (env.isAndroid && !env.samsung)) && (
+                  <div className="pointer-events-none fixed top-1 right-3 z-[191] text-[#C9A356] text-4xl animate-bounce">⬆</div>
+                )}
+                {!installed && env.isAndroid && env.samsung && (
+                  <div className="pointer-events-none fixed bottom-1 right-3 z-[191] text-[#C9A356] text-4xl animate-bounce">⬇</div>
+                )}
+              </div>
+            )}
+          </>
         );
       };
 
@@ -1498,6 +1719,18 @@
       // =========================================================================
       function ValverdsApp() {
         const [currentView, setCurrentView] = useState('site'); // 'site' | 'reception' | 'client'
+        // Equipe logada que abre pelo ícone do app ou pela notificação: vai direto para o painel
+        useEffect(() => {
+          try {
+            const p = new URLSearchParams(window.location.search);
+            if ((p.get('painel') === '1' || p.get('app') === '1') && getStaffToken()) setCurrentView('reception');
+          } catch(e) {}
+          const openPanel = (event) => {
+            if (event && event.data && event.data.type === 'valverds-open-panel' && getStaffToken()) setCurrentView('reception');
+          };
+          if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', openPanel);
+          return () => { if (navigator.serviceWorker) navigator.serviceWorker.removeEventListener('message', openPanel); };
+        }, []);
         const [activeNav, setActiveNav] = useState('home');
 
         // Tema Dark Mode / Clean Mode com detecção nativa do celular e persistência
@@ -1549,6 +1782,7 @@
               const metaTheme = document.querySelector('meta[name="theme-color"]');
               if (metaTheme) metaTheme.setAttribute('content', '#0B0B0B');
             }
+            if (window.__valverdsApplyAppIcons) window.__valverdsApplyAppIcons(theme === 'clean');
           } catch(e) {}
         }, [theme]);
 
@@ -3934,6 +4168,8 @@
         }, []);
 
         const handleInstallApp = () => {
+          // Abre o instalador guiado (Android 1 toque / iPhone passo a passo)
+          try { window.dispatchEvent(new CustomEvent('valverds-open-install')); return; } catch(e) {}
           if (deferredPrompt) {
             deferredPrompt.prompt();
             deferredPrompt.userChoice.then((choiceResult) => {
@@ -6057,7 +6293,7 @@
                         title="Instalar App no Celular ou Computador"
                       >
                         <Icons.Package className="w-3.5 h-3.5 text-[#C9A356]" />
-                        <span className="sr-only">Instalar app</span>
+                        <span>Baixar app</span>
                       </button>
 
                       {/* NOVO: COMPARTILHAR / QR CODE OFICIAL */}
@@ -15101,6 +15337,8 @@
             {/* ========================================================================= */}
             {/* MODAL: VOUCHER EXCLUSIVO & CONFIRMAÇÃO ANTI NO-SHOW                       */}
             {/* ========================================================================= */}
+            <AppInstallHelper enabled={currentView !== 'reception' && !confirmedBookingModal && !isLoginModalOpen} />
+
             {confirmedBookingModal && (
               <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
                 <div className="bg-[#161410] border-2 border-[#C9A356]/60 rounded-3xl max-w-lg w-full p-6 sm:p-8 text-white shadow-2xl space-y-6 animate-modal relative">
@@ -15201,6 +15439,15 @@
                       );
                     })()}
 
+                    {!detectInstallEnv().standalone && (
+                      <button
+                        type="button"
+                        onClick={() => { setConfirmedBookingModal(null); setTimeout(() => window.dispatchEvent(new CustomEvent('valverds-open-install')), 50); }}
+                        className="w-full py-3 bg-[#1A1712] border border-[#C9A356]/60 text-[#C9A356] font-serif text-xs font-bold rounded-2xl transition-all"
+                      >
+                        📲 Baixar o app Valverd's — agende em 1 toque da próxima vez
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setConfirmedBookingModal(null)}

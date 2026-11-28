@@ -1,0 +1,37 @@
+{
+  "name": "Valverd's BarberShop",
+  "short_name": "Valverd's",
+  "description": "Agende seu corte na Valverd's BarberShop",
+  "start_url": "./?app=1",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#FFFFFF",
+  "theme_color": "#FFFFFF",
+  "icons": [
+    {
+      "sizes": "192x192",
+      "purpose": "any",
+      "type": "image/png",
+      "src": "./app_icon_light_192.png"
+    },
+    {
+      "sizes": "512x512",
+      "purpose": "any",
+      "type": "image/png",
+      "src": "./app_icon_light_512.png"
+    },
+    {
+      "sizes": "512x512",
+      "purpose": "maskable",
+      "type": "image/png",
+      "src": "./app_icon_light_maskable_512.png"
+    }
+  ],
+  "categories": [
+    "lifestyle",
+    "business",
+    "utilities"
+  ],
+  "id": "./",
+  "scope": "./"
+}

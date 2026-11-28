@@ -1,25 +1,37 @@
 {
   "name": "Valverd's BarberShop",
   "short_name": "Valverd's",
-  "description": "Beard, hair and mustache — Gestão executiva e agendamento de barbearia",
-  "start_url": "./index.html",
+  "description": "Agende seu corte na Valverd's BarberShop",
+  "start_url": "./?app=1",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#0B0B0B",
   "theme_color": "#0B0B0B",
   "icons": [
     {
-      "src": "./logo_valverds_clean.png",
       "sizes": "192x192",
+      "purpose": "any",
       "type": "image/png",
-      "purpose": "any maskable"
+      "src": "./app_icon_192.png"
     },
     {
-      "src": "./logo_valverds_clean.png",
       "sizes": "512x512",
+      "purpose": "any",
       "type": "image/png",
-      "purpose": "any maskable"
+      "src": "./app_icon_512.png"
+    },
+    {
+      "sizes": "512x512",
+      "purpose": "maskable",
+      "type": "image/png",
+      "src": "./app_icon_maskable_512.png"
     }
   ],
-  "categories": ["lifestyle", "business", "utilities"]
+  "categories": [
+    "lifestyle",
+    "business",
+    "utilities"
+  ],
+  "id": "./",
+  "scope": "./"
 }
