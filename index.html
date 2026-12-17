@@ -6699,7 +6699,6 @@
                           <h2 className="font-serif text-2xl font-bold mb-4">Escolha seu barbeiro</h2>
                           <div className="grid grid-cols-2 gap-3 sm:gap-5">
                             {pickBarbers.map(b => {
-                              const nextFree = getAvailableSlotsForBarberAndDay(b.barberKey, todayNameP, todayIsoP, 30)[0];
                               const display = barberDisplayName(b);
                               return (
                                 <button
@@ -6721,11 +6720,8 @@
                                       <div className="text-[#DFBD78] text-xs sm:text-sm">{b.chair || ''}</div>
                                     </div>
                                   </div>
-                                  <div className="px-3 sm:px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                                    <span className={`text-xs sm:text-sm ${isClean ? 'text-[#4A443A]' : 'text-[#B9B3A6]'}`}>
-                                      {nextFree ? <>Livre hoje às <strong className={isClean ? 'text-[#1C1917]' : 'text-white'}>{nextFree}</strong></> : 'Sem vaga hoje'}
-                                    </span>
-                                    <span className="inline-flex justify-center px-3 py-2 rounded-full bg-[#C9A356] text-[#0B0B0B] text-xs sm:text-sm font-serif font-bold group-hover:bg-[#B59044]">
+                                  <div className="px-3 sm:px-5 py-3 flex">
+                                    <span className="w-full inline-flex justify-center px-3 py-2 rounded-full bg-[#C9A356] text-[#0B0B0B] text-xs sm:text-sm font-serif font-bold group-hover:bg-[#B59044]">
                                       Agendar com {display}
                                     </span>
                                   </div>
@@ -13223,7 +13219,6 @@
                           </label>
                           <ul className="mt-2">
                             {shown.map(b => {
-                              const nextFree = getAvailableSlotsForBarberAndDay(b.barberKey, todayNamePk, todayIsoPk, 30)[0];
                               return (
                                 <li key={b.barberKey} className="flex items-center gap-4 py-4 border-b border-[#2A2A2A]">
                                   <button type="button" onClick={() => choose(b.barberKey)} className="shrink-0" aria-label={`Agendar com ${barberDisplayName(b)}`}>
@@ -13231,7 +13226,7 @@
                                   </button>
                                   <button type="button" onClick={() => choose(b.barberKey)} className="flex-1 min-w-0 text-left">
                                     <div className="font-sans font-extrabold text-lg uppercase tracking-wide">{barberDisplayName(b)}</div>
-                                    <div className="text-xs text-gray-400 mt-0.5">{nextFree ? `Livre hoje às ${nextFree}` : (b.chair || '')}</div>
+                                    <div className="text-xs text-gray-400 mt-0.5">{b.chair || ''}</div>
                                   </button>
                                   <button
                                     type="button"
